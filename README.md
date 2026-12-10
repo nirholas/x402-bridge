@@ -25,8 +25,6 @@
 
 ---
 
-> `@three-ws/mcp-bridge` is a [Model Context Protocol](https://modelcontextprotocol.io) server for people who want their AI agent to call x402-paid APIs: it signs, pays and retries any endpoint that answers `402 Payment Required`, behind hard spending caps.
->
 > A [Model Context Protocol](https://modelcontextprotocol.io) server that can pay any x402-paid endpoint on the open web. Point your agent at a URL that answers `402 Payment Required`; the bridge signs, pays, retries, and hands back the response plus the settlement receipt — EVM exact, EVM batch-settlement, and Solana exact, all behind hard spending caps. It also pre-loads a tool per service discovered on the [Coinbase x402 Bazaar](https://docs.cdp.coinbase.com/x402/docs/welcome), so the entire paid-API economy shows up in your tool list.
 
 ## Quick start
@@ -102,7 +100,7 @@ Payment paths registered on the buyer client:
 
 - `eip155:*` → `BatchSettlementEvmScheme` (preferred when the server advertises it; voucher-based, no per-call gas)
 - `eip155:*` → `ExactEvmScheme` (used when the server advertises `scheme: "exact"`)
-- `solana:*` and the x402 v1 Solana networks (`solana`, `solana-devnet`, `solana-testnet`) → `ExactSvmScheme` / `ExactSvmSchemeV1` (USDC SPL transfer co-signed by the advertised fee payer), registered together by `registerExactSvmScheme()`. v1 is the wire format most of the open x402 bazaar still speaks; the client always prefers v2 when a seller advertises both. The spending-cap hook reads either `amount` (v2) or `maxAmountRequired` (v1) so both are capped the same way.
+- `solana:*` → `ExactSvmScheme` (USDC SPL transfer co-signed by the advertised fee payer)
 
 Batch-settlement channel state is persisted to `~/.x402-mcp-bridge/channels/client/` so client restarts do not re-deposit on the next call.
 
@@ -160,32 +158,45 @@ npm run test:smoke # live: boots against the real Bazaar and asserts the cap blo
 
 The hermetic suite generates throwaway keypairs in-process; no real keys or funds are ever involved.
 
-## FAQ
-
-### How do I let Claude pay for an x402 API?
-In Claude Code run `claude mcp add x402-bridge -e MCP_BRIDGE_SVM_PRIVATE_KEY=... -- npx -y @three-ws/mcp-bridge`. In Claude Desktop or Cursor add an `x402-bridge` entry under `mcpServers` with `command: "npx"`, `args: ["-y", "@three-ws/mcp-bridge"]` and a key in `env`. Then ask for a paid call, and the model uses `call_paid_endpoint` or a discovered `paid_*` tool. The package needs Node `^22.20.0` or `>=24.5.0`.
-
-### Does it cost money, and whose wallet pays?
-The bridge itself is free software, but every paid call settles a real USDC payment from the wallet whose private key you put in `MCP_BRIDGE_EVM_PRIVATE_KEY` or `MCP_BRIDGE_SVM_PRIVATE_KEY`. At least one key is required, and the server refuses to start without one. `list_bazaar_tools` and `refresh_bazaar` are free. Use a dedicated low-balance wallet.
-
-### How do I stop an agent from overspending?
-Three caps apply by default. Each payment above `MCP_BRIDGE_MAX_PRICE_PER_CALL_ATOMIC` (default 100000, which is $0.10 USDC) is refused before signing. Total spend per process is capped by `MCP_BRIDGE_MAX_TOTAL_ATOMIC` (default 1000000, which is $1.00 USDC) until you restart. Optional allowlists, `MCP_BRIDGE_ALLOWED_PAYTO` for recipients and `MCP_BRIDGE_ALLOWED_HOSTS` for hostnames, narrow it further.
-
-### Which networks and payment schemes does it support?
-It registers an EVM exact scheme, an EVM batch-settlement scheme (voucher-based, with channel state saved under `~/.x402-mcp-bridge/channels/`), and a Solana exact scheme that works with both x402 v2 and v1 servers. Solana payments need only `MCP_BRIDGE_SVM_PRIVATE_KEY`. Batch-settlement deposits are capped by `MCP_BRIDGE_MAX_DEPOSIT_ATOMIC` (default $5.00).
-
-### Where do the `paid_*` tools come from?
-At startup the bridge queries the x402 Bazaar discovery endpoint (override it with `MCP_BRIDGE_BAZAAR_URL`) and registers one tool per resource, up to `MCP_BRIDGE_DISCOVER_LIMIT` (default 20, `0` turns discovery off). Resources priced above your per-call cap are filtered out. If discovery fails at startup the bridge keeps running with `call_paid_endpoint` only, and `refresh_bazaar` retries it.
-
-### Can it call a private or local server?
-Not by default. Every URL must be https and must resolve only to public addresses, and redirects are never followed, so loopback, private ranges and cloud metadata addresses are refused with a `refused:` error. `MCP_BRIDGE_ALLOW_HTTP=1` permits `http://` for local development only.
-
-### Why did a call fail with "payment refused"?
-The spending-cap hook aborted it before signing, and the message names the limit that was hit: the per-call cap, the payee allowlist, or the session ceiling. Raise the matching `MCP_BRIDGE_*` variable if the price is acceptable, or restart the server to reset the session total.
-
-### How is this different from the 3d-agent-mcp server?
-`@three-ws/mcp-bridge` is a general payer: it holds your key and pays whichever third-party x402 endpoint you point it at. [`@three-ws/mcp-server`](https://www.npmjs.com/package/@three-ws/mcp-server) (published as 3d-agent-mcp) exposes three.ws's own tools, some free and some paid per call in USDC through x402.
-
 ## License
 
 Licensed under the [Apache License 2.0](./LICENSE).
+
+<!-- three.ws:growth -->
+## Support the project
+
+If x402-bridge saves you time, **[star it on GitHub](https://github.com/nirholas/x402-bridge)**. Stars are how other developers and AI agents find the repositories worth trusting, and they cost you one click.
+
+Know someone who would use it? [Post on X](https://twitter.com/intent/tweet?text=x402-bridge%3A%20MCP%20stdio%20bridge%20that%20turns%20any%20x402-paid%20HTTP%20endpoint%20into%20a%20Claude-callable%20tool&url=https%3A%2F%2Fgithub.com%2Fnirholas%2Fx402-bridge) · [Share on Bluesky](https://bsky.app/intent/compose?text=x402-bridge%3A%20MCP%20stdio%20bridge%20that%20turns%20any%20x402-paid%20HTTP%20endpoint%20into%20a%20Claude-callable%20tool%20https%3A%2F%2Fgithub.com%2Fnirholas%2Fx402-bridge) · [Share on LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fgithub.com%2Fnirholas%2Fx402-bridge) · [Submit to Hacker News](https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fgithub.com%2Fnirholas%2Fx402-bridge&t=x402-bridge%3A%20MCP%20stdio%20bridge%20that%20turns%20any%20x402-paid%20HTTP%20endpoint%20into%20a%20Claude-callable%20tool) · [Share on Reddit](https://www.reddit.com/submit?url=https%3A%2F%2Fgithub.com%2Fnirholas%2Fx402-bridge&title=x402-bridge%3A%20MCP%20stdio%20bridge%20that%20turns%20any%20x402-paid%20HTTP%20endpoint%20into%20a%20Claude-callable%20tool)
+
+## Built for AI agents too
+
+Coding agents and LLM tooling can read this repo directly: [AGENTS.md](./AGENTS.md), [llms.txt](./llms.txt), [llms-full.txt](./llms-full.txt). Point an agent at `https://github.com/nirholas/x402-bridge` and it has the context it needs.
+
+## More from the same author
+
+- [All repositories by nirholas](https://github.com/nirholas/nirholas#readme): the full catalog, grouped by topic
+- [three.ws](https://three.ws): the platform for 3D AI agents with Solana wallets, a skill marketplace and x402 payments
+- Questions or ideas: [open an issue](https://github.com/nirholas/x402-bridge/issues) or [start a discussion](https://github.com/nirholas/x402-bridge/discussions)
+
+## Contributors
+
+[![Contributors](https://contrib.rocks/image?repo=nirholas/x402-bridge)](https://github.com/nirholas/x402-bridge/graphs/contributors)
+
+## Star history
+
+[![Star History Chart](https://api.star-history.com/svg?repos=nirholas/x402-bridge&type=Date)](https://www.star-history.com/#nirholas/x402-bridge&Date)
+
+<!-- /three.ws:growth -->
+
+<!-- three.ws:ecosystem -->
+## Part of three.ws
+
+[three.ws](https://three.ws) is a platform for 3D AI agents with Solana wallets: avatars, a skill marketplace, x402 payments and more than seventy MCP servers. `@three-ws/mcp-bridge` is one package from it.
+
+- Documentation site: https://nirholas.github.io/x402-bridge/
+- npm: https://www.npmjs.com/package/@three-ws/mcp-bridge
+- Canonical source: https://github.com/nirholas/three.ws (this repository is a generated mirror of `mcp-bridge`)
+- Agent-readable summary: [llms.txt](./llms.txt) and [AGENTS.md](./AGENTS.md)
+- Issues and ideas: https://github.com/nirholas/x402-bridge/issues
+<!-- /three.ws:ecosystem -->
