@@ -18,7 +18,7 @@
 import bs58 from 'bs58';
 import { createKeyPairSignerFromBytes } from '@solana/kit';
 import { privateKeyToAccount } from 'viem/accounts';
-import { createPublicClient, http, publicActions, createWalletClient } from 'viem';
+import { createPublicClient, http } from 'viem';
 import { base, baseSepolia, mainnet, polygon, arbitrum } from 'viem/chains';
 import { toClientEvmSigner } from '@x402/evm';
 
@@ -36,6 +36,9 @@ export function getEvmSigner({ chainId } = {}) {
 	const key = process.env.MCP_BRIDGE_EVM_PRIVATE_KEY || process.env.EVM_PRIVATE_KEY;
 	if (!key) return null;
 	const normalized = key.startsWith('0x') ? key : `0x${key}`;
+	if (!/^0x[0-9a-fA-F]{64}$/.test(normalized)) {
+		throw new Error('MCP_BRIDGE_EVM_PRIVATE_KEY must be 32 bytes of hex');
+	}
 	const account = privateKeyToAccount(normalized);
 
 	// Pick a chain for the publicClient. Default to Base mainnet — the
@@ -44,23 +47,36 @@ export function getEvmSigner({ chainId } = {}) {
 	const chain = (chainId && VIEM_CHAIN_BY_ID.get(chainId)) || base;
 	const transport = http(rpcUrlFor(chain.id));
 	const publicClient = createPublicClient({ chain, transport });
-	const walletClient = createWalletClient({ account, chain, transport }).extend(publicActions);
 
 	// `toClientEvmSigner` composes the optional readContract / nonce / fee
 	// helpers off the public client onto the account so Permit2 flows work.
-	return toClientEvmSigner(walletClient, publicClient);
+	// Pass the LocalAccount (it has `address`); a WalletClient has only
+	// `account.address`, which left the signer address undefined and made every
+	// EVM payment fail with `Address "undefined" is invalid`.
+	return toClientEvmSigner(account, publicClient);
 }
 
-function decodeSvmSecretKey(raw) {
+export function decodeSvmSecretKey(raw) {
 	const trimmed = raw.trim();
 	if (trimmed.startsWith('[')) {
-		const arr = JSON.parse(trimmed);
+		let arr;
+		try {
+			arr = JSON.parse(trimmed);
+		} catch {
+			// V8's JSON error quotes the input: never let a key fragment reach a log.
+			throw new Error('MCP_BRIDGE_SVM_PRIVATE_KEY is not valid JSON');
+		}
 		if (!Array.isArray(arr) || arr.length !== 64) {
 			throw new Error('MCP_BRIDGE_SVM_PRIVATE_KEY JSON must be a 64-element byte array');
 		}
 		return Uint8Array.from(arr);
 	}
-	const bytes = bs58.decode(trimmed);
+	let bytes;
+	try {
+		bytes = bs58.decode(trimmed);
+	} catch {
+		throw new Error('MCP_BRIDGE_SVM_PRIVATE_KEY is not valid base58');
+	}
 	if (bytes.length !== 64) {
 		throw new Error(
 			`MCP_BRIDGE_SVM_PRIVATE_KEY decoded to ${bytes.length} bytes, expected 64 (secret-key pair).`,

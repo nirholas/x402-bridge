@@ -20,10 +20,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 
-import { buildBuyerAxios, extractReceipt } from './x402-axios-client.js';
+import { buildBuyerAxios } from './x402-axios-client.js';
+import { callPaidEndpoint } from './tools.js';
 import { discoverBazaarTools } from './bazaar-discover.js';
-import { assertPayableUrl } from './url-guard.js';
-import { asTextContent, asErrorContent } from './content.js';
+import { asTextContent } from './content.js';
 
 const BRIDGE_NAME = 'three-ws-x402-bridge';
 // Version is read from package.json so serverInfo can never drift from the
@@ -47,40 +47,6 @@ const PAYMENT_TOOL_ANNOTATIONS = {
 	openWorldHint: true,
 };
 
-function decodePaymentResponseFromHeaders(headers) {
-	if (!headers) return undefined;
-	const raw = headers['x-payment-response'] ?? headers['X-PAYMENT-RESPONSE'];
-	if (!raw || typeof raw !== 'string') return undefined;
-	try {
-		return JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
-	} catch {
-		return undefined;
-	}
-}
-
-async function callPaidEndpoint({ api, httpClient }, args) {
-	const { url, method = 'GET', body, params, headers } = args;
-	// SSRF chokepoint: validate scheme + resolve host before any payment-wrapped
-	// request leaves the process. Throws on private/blocked targets.
-	const safeUrl = await assertPayableUrl(url);
-	const normalizedMethod = String(method).toUpperCase();
-	const hasBody = body !== undefined && body !== null;
-	const res = await api.request({
-		url: safeUrl,
-		method: normalizedMethod,
-		data: hasBody ? body : undefined,
-		params,
-		headers: headers ?? undefined,
-	});
-	const receipt =
-		extractReceipt(httpClient, res) ?? decodePaymentResponseFromHeaders(res.headers);
-	return {
-		status: res.status,
-		data: res.data,
-		paymentReceipt: receipt ?? null,
-	};
-}
-
 function registerCallPaidEndpoint(server, deps) {
 	server.registerTool(
 		'call_paid_endpoint',
@@ -91,7 +57,7 @@ function registerCallPaidEndpoint(server, deps) {
 				'SPENDS REAL MONEY: each call settles a USDC payment from the bridge wallet (capped by ' +
 				'MCP_BRIDGE_MAX_PRICE_PER_CALL_ATOMIC), and retrying is a new charge. ' +
 				'Supports EVM exact, EVM batch-settlement, and Solana exact schemes. ' +
-				'Returns the resource response plus the parsed settlement receipt.',
+				'Returns the resource response plus the parsed settlement receipt (also in _meta["x402/payment-response"]). On any payment or settlement failure it returns an error and no content; if the error says the settlement is pending, do not retry.',
 			annotations: PAYMENT_TOOL_ANNOTATIONS,
 			inputSchema: {
 				url: z.string().url().describe('Full URL of the x402-paid resource'),
@@ -110,17 +76,10 @@ function registerCallPaidEndpoint(server, deps) {
 				headers: z
 					.record(z.string())
 					.optional()
-					.describe('Additional request headers (do NOT set X-PAYMENT manually).'),
+					.describe('Additional request headers. Payment headers (PAYMENT-SIGNATURE, X-PAYMENT) are stripped: the bridge pays.'),
 			},
 		},
-		async (args) => {
-			try {
-				const result = await callPaidEndpoint(deps, args);
-				return asTextContent(result);
-			} catch (err) {
-				return asErrorContent(`call_paid_endpoint failed: ${err?.message || err}`);
-			}
-		},
+		async (args) => callPaidEndpoint(deps, args, 'call_paid_endpoint'),
 	);
 }
 
@@ -176,26 +135,15 @@ function registerRefreshBazaar(server, refresh) {
 
 function buildDynamicHandler(deps, spec) {
 	return async (args) => {
-		try {
-			const { body, params, pathParams, headers } = args || {};
-			let url = spec.resource;
-			if (pathParams && typeof pathParams === 'object') {
-				// Replace `{name}` placeholders with the supplied path params.
-				for (const [key, value] of Object.entries(pathParams)) {
-					url = url.replace(`{${key}}`, encodeURIComponent(String(value)));
-				}
+		const { body, params, pathParams, headers } = args || {};
+		let url = spec.resource;
+		if (pathParams && typeof pathParams === 'object') {
+			// Replace `{name}` placeholders with the supplied path params.
+			for (const [key, value] of Object.entries(pathParams)) {
+				url = url.replace(`{${key}}`, encodeURIComponent(String(value)));
 			}
-			const result = await callPaidEndpoint(deps, {
-				url,
-				method: spec.method,
-				body,
-				params,
-				headers,
-			});
-			return asTextContent(result);
-		} catch (err) {
-			return asErrorContent(`${spec.name} failed: ${err?.message || err}`);
 		}
+		return callPaidEndpoint(deps, { url, method: spec.method, body, params, headers }, spec.name);
 	};
 }
 

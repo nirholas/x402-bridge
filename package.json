@@ -1,8 +1,8 @@
 {
 	"name": "@three-ws/mcp-bridge",
-	"version": "1.0.2",
+	"version": "2.0.0",
 	"mcpName": "io.github.nirholas/x402-bridge",
-	"description": "MCP stdio bridge that turns any x402-paid HTTP endpoint into a Claude-callable tool. Auto-pays via the @x402 client (EVM exact, SVM exact, EVM batch-settlement) and pre-loads tools from the Coinbase x402 Bazaar.",
+	"description": "MCP stdio bridge that turns any x402-paid HTTP endpoint into an agent tool. Pays through the official @x402 client (EVM exact, Solana exact; EVM batch-settlement opt-in) with per-call and session caps checked before signing, and returns no content when settlement fails.",
 	"type": "module",
 	"author": "nirholas <support@three.ws>",
 	"license": "Apache-2.0",
@@ -53,15 +53,20 @@
 		"node": "^22.20.0 || >=24.5.0"
 	},
 	"dependencies": {
-		"@modelcontextprotocol/sdk": "^1.29.0",
-		"@solana/kit": "^8.3.0",
-		"@x402/axios": "^2.26.0",
-		"@x402/core": "^2.26.0",
-		"@x402/evm": "^2.13.0",
-		"@x402/svm": "^2.13.0",
-		"axios": "^1.18.1",
+		"@modelcontextprotocol/sdk": "^1.32.3",
+		"@solana/kit": "^8.6.0",
+		"@x402/axios": "2.34.0",
+		"@x402/core": "2.34.0",
+		"@x402/evm": "2.34.0",
+		"@x402/svm": "2.34.0",
+		"axios": "^1.22.0",
 		"bs58": "^6.0.0",
-		"viem": "^2.18.0",
-		"zod": "^4.6.6"
+		"viem": "^2.58.14",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@noble/curves": "2.5.0",
+		"@noble/post-quantum": "0.8.0",
+		"@x402/extensions": "2.34.0"
 	}
 }

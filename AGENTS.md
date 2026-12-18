@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository.
 
 ## What this is
 
-`@three-ws/mcp-bridge` v1.0.2. MCP stdio bridge that turns any x402-paid HTTP endpoint into a Claude-callable tool. Auto-pays via the @x402 client (EVM exact, SVM exact, EVM batch-settlement) and pre-loads tools from the Coinbase x402 Bazaar.
+`@three-ws/mcp-bridge` v2.0.0. MCP stdio bridge that turns any x402-paid HTTP endpoint into an agent tool. Pays through the official @x402 client (EVM exact, Solana exact; EVM batch-settlement opt-in) with per-call and session caps checked before signing, returns no content when settlement fails, and pre-loads tools from the Coinbase x402 Bazaar.
 
 A Model Context Protocol server. Run it over stdio from any MCP client.
 
@@ -38,4 +38,6 @@ Scripts:
 
 ## Source of truth
 
-This repository is a generated mirror of `packages` in https://github.com/nirholas/three.ws. Open issues here; send substantial changes as a pull request here or upstream.
+This repository started as a generated mirror of `mcp-bridge` in https://github.com/nirholas/three.ws. Since 2.0.0 (2026-12-18) it is ahead of that copy (fixed EVM signer, no-content-on-failure results, batch opt-in, key hygiene). Do not re-sync three.ws 1.0.x over it.
+
+Payment rules: https://github.com/nirholas/agenti/blob/main/docs/x402-correctness.md §5. Caps are checked in `onBeforePaymentCreation`, before signing.

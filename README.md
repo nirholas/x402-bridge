@@ -25,7 +25,7 @@
 
 ---
 
-> A [Model Context Protocol](https://modelcontextprotocol.io) server that can pay any x402-paid endpoint on the open web. Point your agent at a URL that answers `402 Payment Required`; the bridge signs, pays, retries, and hands back the response plus the settlement receipt — EVM exact, EVM batch-settlement, and Solana exact, all behind hard spending caps. It also pre-loads a tool per service discovered on the [Coinbase x402 Bazaar](https://docs.cdp.coinbase.com/x402/docs/welcome), so the entire paid-API economy shows up in your tool list.
+> A [Model Context Protocol](https://modelcontextprotocol.io) server that can pay any x402-paid endpoint on the open web. Point your agent at a URL that answers `402 Payment Required`; the bridge signs, pays, retries, and hands back the response plus the settlement receipt (also as `_meta["x402/payment-response"]`, as in the x402 MCP transport) — EVM exact and Solana exact (EVM batch-settlement opt-in), all behind spending caps checked before anything is signed. It also pre-loads a tool per service discovered on the [Coinbase x402 Bazaar](https://docs.cdp.coinbase.com/x402/docs/welcome), so the entire paid-API economy shows up in your tool list.
 
 ## Quick start
 
@@ -64,11 +64,13 @@ Restart the client and ask for something like "pay $0.01 on Base for a weather r
 
 - **Use a dedicated, low-balance wallet.** `MCP_BRIDGE_EVM_PRIVATE_KEY` / `MCP_BRIDGE_SVM_PRIVATE_KEY` should never be a main wallet. Fund it with only what you are willing to let an agent spend.
 - **Per-call cap.** Any payment above `MCP_BRIDGE_MAX_PRICE_PER_CALL_ATOMIC` (default `100000` = $0.10 USDC) is refused before a payload is signed, with an error naming the network, asset, and cap.
-- **Session ceiling.** Cumulative spend per process is capped by `MCP_BRIDGE_MAX_TOTAL_ATOMIC` (default `1000000` = $1.00 USDC). This bounds the damage of a looping or prompt-injected agent: once the ceiling is reached, every further payment aborts until restart. The accumulator reserves atomically, so concurrent calls cannot jointly overshoot it.
+- **Session ceiling.** Cumulative spend per process is capped by `MCP_BRIDGE_MAX_TOTAL_ATOMIC` (default `1000000` = $1.00 USDC). This bounds the damage of a looping or prompt-injected agent: once the ceiling is reached, every further payment aborts until restart. The accumulator reserves atomically, so concurrent calls cannot jointly overshoot it. Every **signed** payment counts, including ones the seller then failed to settle, so a seller cannot reset the ceiling by answering 402.
+- **No content without settlement.** If the seller still answers 402, reports a failed settlement, or reports `settlement_pending`, the tool returns `isError: true` and no paid content. A pending settlement names the transaction and tells the agent not to retry (a retry pays again).
+- **Keys stay out of the conversation.** Keys come only from the environment. Tool arguments cannot carry them, model-supplied `PAYMENT-SIGNATURE`/`X-PAYMENT` headers are dropped, and malformed-key errors never quote the key.
 - **Payee allowlist.** Set `MCP_BRIDGE_ALLOWED_PAYTO` (comma-separated addresses) to refuse payment to any recipient you have not explicitly trusted.
 - **SSRF guard.** Every outbound payable URL — whether supplied by the model or by a Bazaar listing — passes one chokepoint that enforces an https-only scheme policy, resolves the hostname, and rejects the request if **any** resolved address is private, loopback, link-local (including `169.254.169.254` cloud metadata), CGNAT, ULA, or unspecified. Literal-IP hosts are checked directly; redirects are never followed (a public host cannot 3xx the bridge into internal infrastructure). `http://` is available only behind the explicit `MCP_BRIDGE_ALLOW_HTTP=1` dev opt-in.
 - **Host allowlist.** Set `MCP_BRIDGE_ALLOWED_HOSTS` (comma-separated hostnames) for strict mode: only listed hosts can be paid at all.
-- **Deposit caps.** Batch-settlement channel deposits are bounded by `MCP_BRIDGE_MAX_DEPOSIT_ATOMIC` (default $5.00) regardless of what a server requests.
+- **Batch-settlement is off by default.** A batch channel locks a deposit larger than one call on chain. Enable it with `MCP_BRIDGE_ENABLE_BATCH=1`; deposits are then bounded by `MCP_BRIDGE_MAX_DEPOSIT_ATOMIC` (default $5.00) **and** by what is left of the session ceiling, and count against that ceiling.
 - **Honest annotations.** Every paying tool is annotated `readOnlyHint: false`, `idempotentHint: false`, `openWorldHint: true`, so MCP hosts apply their strictest confirmation policy. Retrying a paid call is a new charge.
 
 ## What it exposes
@@ -98,11 +100,13 @@ Tool results that are plain objects are returned as both a JSON `text` block (ba
 
 Payment paths registered on the buyer client:
 
-- `eip155:*` → `BatchSettlementEvmScheme` (preferred when the server advertises it; voucher-based, no per-call gas)
-- `eip155:*` → `ExactEvmScheme` (used when the server advertises `scheme: "exact"`)
+- `eip155:*` → `ExactEvmScheme` (EIP-3009 USDC)
+- `eip155:*` → `BatchSettlementEvmScheme` (only with `MCP_BRIDGE_ENABLE_BATCH=1`; voucher-based, preferred when the server advertises it)
 - `solana:*` → `ExactSvmScheme` (USDC SPL transfer co-signed by the advertised fee payer)
 
-Batch-settlement channel state is persisted to `~/.x402-mcp-bridge/channels/client/` so client restarts do not re-deposit on the next call.
+The official `@x402` client's own spend controls also stay on: only its default assets (USDC and a few stablecoins), capped at the same per-call amount. Caps are in USDC atomic units (6 decimals).
+
+With batch enabled, channel state is persisted to `~/.x402-mcp-bridge/channels/client/` so client restarts do not re-deposit on the next call.
 
 ## Environment
 
@@ -117,6 +121,7 @@ Batch-settlement channel state is persisted to `~/.x402-mcp-bridge/channels/clie
 | `MCP_BRIDGE_ALLOW_HTTP`                | no                      | `0`                                                                 | Set `1` to allow `http://` targets. Local development only.                        |
 | `MCP_BRIDGE_DISCOVER_LIMIT`            | no                      | `20`                                                                | Max number of Bazaar tools to register dynamically. Set `0` to disable discovery.  |
 | `MCP_BRIDGE_BAZAAR_URL`                | no                      | `https://api.cdp.coinbase.com/platform/v2/x402/discovery/resources` | Override to point at a self-hosted or alternative bazaar.                          |
+| `MCP_BRIDGE_ENABLE_BATCH`              | no                      | `0`                                                                 | Set `1` to allow batch-settlement channels (deposits count against the ceiling).   |
 | `MCP_BRIDGE_BATCH_DEPOSIT_MULTIPLIER`  | no                      | `5`                                                                 | How many request-amounts to deposit at once when opening a batch channel.          |
 | `MCP_BRIDGE_MAX_DEPOSIT_ATOMIC`        | no                      | `5000000` (= $5.00 USDC)                                            | Hard cap on the deposit amount per channel open / top-up.                          |
 | `X402_MCP_BRIDGE_CHANNELS_DIR`         | no                      | `~/.x402-mcp-bridge/channels`                                       | Override the directory used by `FileClientChannelStorage`.                         |
@@ -147,12 +152,14 @@ const { api } = await buildBuyerAxios();
 const res = await api.get('https://api.example.com/some-paid-resource');
 ```
 
-The same spending caps, SSRF guard, and channel-storage rules apply. Idle batch channels can be refunded out-of-band with the `@x402` SDK's `client.refund(resourceUrl, { amount })`.
+The same spending caps apply. The SSRF guard does not: it lives in the tool path (`src/tools.js` `callPaidEndpoint`), so call `assertPayableUrl` from `src/url-guard.js` yourself for untrusted URLs. Idle batch channels can be refunded out-of-band with the `@x402` SDK's `client.refund(resourceUrl, { amount })`.
 
 ## Tests
 
 ```bash
-npm test           # hermetic: url-guard SSRF policy, spending-cap hook, tool naming, stdio boot
+npm test           # hermetic: SSRF policy, spending caps, tool naming, stdio boot, and paid calls
+                   # against a local x402 v2 seller + the official facilitator over a
+                   # simulated Base USDC ledger (real signatures, no funds)
 npm run test:smoke # live: boots against the real Bazaar and asserts the cap blocks a real paid call
 ```
 
@@ -196,7 +203,7 @@ Coding agents and LLM tooling can read this repo directly: [AGENTS.md](./AGENTS.
 
 - Documentation site: https://nirholas.github.io/x402-bridge/
 - npm: https://www.npmjs.com/package/@three-ws/mcp-bridge
-- Canonical source: https://github.com/nirholas/three.ws (this repository is a generated mirror of `mcp-bridge`)
+- Upstream: https://github.com/nirholas/three.ws `mcp-bridge` (1.0.x). Since 2.0.0 this repository is ahead of it; it is no longer a byte-for-byte mirror.
 - Agent-readable summary: [llms.txt](./llms.txt) and [AGENTS.md](./AGENTS.md)
 - Issues and ideas: https://github.com/nirholas/x402-bridge/issues
 <!-- /three.ws:ecosystem -->

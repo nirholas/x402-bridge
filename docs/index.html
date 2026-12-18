@@ -4,22 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>@three-ws/mcp-bridge: MCP stdio bridge that turns any x402-paid HTTP endpoint into a Claude-</title>
-<meta name="description" content="MCP stdio bridge that turns any x402-paid HTTP endpoint into a Claude-callable tool. Auto-pays via the @x402 client (EVM exact, SVM exact, EVM batch-settlement) and pre-loads tools from the Coinbase x402 Bazaar.">
+<meta name="description" content="MCP stdio bridge that turns any x402-paid HTTP endpoint into an agent tool. Pays through the official @x402 client (EVM exact, Solana exact; EVM batch-settlement opt-in) with per-call and session caps checked before signing, returns no content when settlement fails, and pre-loads tools from the Coinbase x402 Bazaar.">
 <link rel="canonical" href="https://nirholas.github.io/x402-bridge/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="three.ws">
 <meta property="og:title" content="@three-ws/mcp-bridge">
-<meta property="og:description" content="MCP stdio bridge that turns any x402-paid HTTP endpoint into a Claude-callable tool. Auto-pays via the @x402 client (EVM exact, SVM exact, EVM batch-settlement) and pre-loads tools from the Coinbase x402 Bazaar.">
+<meta property="og:description" content="MCP stdio bridge that turns any x402-paid HTTP endpoint into an agent tool. Pays through the official @x402 client (EVM exact, Solana exact; EVM batch-settlement opt-in) with per-call and session caps checked before signing, returns no content when settlement fails, and pre-loads tools from the Coinbase x402 Bazaar.">
 <meta property="og:url" content="https://nirholas.github.io/x402-bridge/">
 <meta property="og:image" content="https://nirholas.github.io/x402-bridge/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="@three-ws/mcp-bridge">
-<meta name="twitter:description" content="MCP stdio bridge that turns any x402-paid HTTP endpoint into a Claude-callable tool. Auto-pays via the @x402 client (EVM exact, SVM exact, EVM batch-settlement) and pre-loads tools from the Coinbase x402 Bazaar.">
+<meta name="twitter:description" content="MCP stdio bridge that turns any x402-paid HTTP endpoint into an agent tool. Pays through the official @x402 client (EVM exact, Solana exact; EVM batch-settlement opt-in) with per-call and session caps checked before signing, returns no content when settlement fails, and pre-loads tools from the Coinbase x402 Bazaar.">
 <meta name="twitter:image" content="https://nirholas.github.io/x402-bridge/og.png">
 <meta name="keywords" content="mcp, model-context-protocol, x402, payments, usdc, solana, evm, base, bazaar, micropayments, ai-agent, mcp-server, ai-agents, three.ws">
 <link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt">
 <link rel="icon" href="https://three.ws/three-ws-mcp-icon.svg" type="image/svg+xml">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"@three-ws/mcp-bridge","description":"MCP stdio bridge that turns any x402-paid HTTP endpoint into a Claude-callable tool. Auto-pays via the @x402 client (EVM exact, SVM exact, EVM batch-settlement) and pre-loads tools from the Coinbase x402 Bazaar.","codeRepository":"https://github.com/nirholas/x402-bridge","programmingLanguage":"JavaScript","license":"https://spdx.org/licenses/Apache-2.0.html","version":"1.0.2","url":"https://nirholas.github.io/x402-bridge/","author":{"@type":"Organization","name":"three.ws","url":"https://three.ws"},"keywords":"mcp, model-context-protocol, x402, payments, usdc, solana, evm, base, bazaar, micropayments, ai-agent, mcp-server, ai-agents, three.ws"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"@three-ws/mcp-bridge","description":"MCP stdio bridge that turns any x402-paid HTTP endpoint into an agent tool. Pays through the official @x402 client (EVM exact, Solana exact; EVM batch-settlement opt-in) with per-call and session caps checked before signing, returns no content when settlement fails, and pre-loads tools from the Coinbase x402 Bazaar.","codeRepository":"https://github.com/nirholas/x402-bridge","programmingLanguage":"JavaScript","license":"https://spdx.org/licenses/Apache-2.0.html","version":"1.0.2","url":"https://nirholas.github.io/x402-bridge/","author":{"@type":"Organization","name":"three.ws","url":"https://three.ws"},"keywords":"mcp, model-context-protocol, x402, payments, usdc, solana, evm, base, bazaar, micropayments, ai-agent, mcp-server, ai-agents, three.ws"}</script>
 <style>:root{--bg:#fff;--fg:#111418;--mut:#586069;--line:#e3e6ea;--acc:#2563eb;--code:#f4f6f8;--card:#fafbfc}
 @media(prefers-color-scheme:dark){:root{--bg:#0b0d10;--fg:#e8eaed;--mut:#9aa3ad;--line:#232830;--acc:#6ea0ff;--code:#14181d;--card:#10141a}}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -63,7 +63,7 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px}
 </div></header>
 <section class="hero">
 <h1>@three-ws/mcp-bridge</h1>
-<p>MCP stdio bridge that turns any x402-paid HTTP endpoint into a Claude-callable tool. Auto-pays via the @x402 client (EVM exact, SVM exact, EVM batch-settlement) and pre-loads tools from the Coinbase x402 Bazaar.</p>
+<p>MCP stdio bridge that turns any x402-paid HTTP endpoint into an agent tool. Pays through the official @x402 client (EVM exact, Solana exact; EVM batch-settlement opt-in) with per-call and session caps checked before signing, returns no content when settlement fails, and pre-loads tools from the Coinbase x402 Bazaar.</p>
 <div class="install" role="group" aria-label="Install command"><code>npx -y @three-ws/mcp-bridge</code><button type="button" data-copy="npx -y @three-ws/mcp-bridge">Copy</button></div>
 <div class="cta"><a class="pri" href="https://github.com/nirholas/x402-bridge">View on GitHub</a><a href="https://github.com/nirholas/x402-bridge/stargazers">Star the repo</a><a href="https://registry.modelcontextprotocol.io/?q=io.github.nirholas%2Fx402-bridge">MCP Registry</a></div>
 </section>

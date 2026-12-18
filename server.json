@@ -17,12 +17,12 @@
 		"url": "https://github.com/nirholas/x402-bridge",
 		"source": "github"
 	},
-	"version": "1.0.2",
+	"version": "2.0.0",
 	"packages": [
 		{
 			"registryType": "npm",
 			"identifier": "@three-ws/mcp-bridge",
-			"version": "1.0.2",
+			"version": "2.0.0",
 			"runtimeHint": "npx",
 			"transport": {
 				"type": "stdio"

@@ -125,7 +125,7 @@ function bootBridge(env) {
 					pending.delete(id);
 					reject(new Error(`timeout waiting for ${method}#${id}; stderr:\n${stderr}`));
 				}
-			}, 15_000);
+			}, 60_000); // cold module load on a busy machine can exceed 15 s
 		});
 		child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
 		return p;

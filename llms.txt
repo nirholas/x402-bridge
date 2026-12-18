@@ -1,6 +1,6 @@
 # @three-ws/mcp-bridge
 
-> MCP stdio bridge that turns any x402-paid HTTP endpoint into a Claude-callable tool. Auto-pays via the @x402 client (EVM exact, SVM exact, EVM batch-settlement) and pre-loads tools from the Coinbase x402 Bazaar.
+> MCP stdio bridge that turns any x402-paid HTTP endpoint into an agent tool. Pays through the official @x402 client (EVM exact, Solana exact; EVM batch-settlement opt-in) with per-call and session caps checked before signing, returns no content when settlement fails, and pre-loads tools from the Coinbase x402 Bazaar.
 
 @three-ws/mcp-bridge is a Model Context Protocol server from three.ws. Install: `npx -y @three-ws/mcp-bridge`.
 

@@ -1,9 +1,10 @@
 // Builds a single axios instance wrapped with the @x402 client.
 //
 // Registers, in order of priority:
-//   - eip155:* → BatchSettlementEvmScheme  (cheaper per-call, channel-backed)
-//   - eip155:* → ExactEvmScheme            (used when a server doesn't advertise
-//                                           batch-settlement for the network)
+//   - eip155:* → BatchSettlementEvmScheme  (only with MCP_BRIDGE_ENABLE_BATCH=1;
+//                                           channel deposits count against the
+//                                           session ceiling)
+//   - eip155:* → ExactEvmScheme
 //   - solana:* → ExactSvmScheme            (USDC SPL transfers, fee-payer co-signed)
 //
 // The @x402 core client picks scheme-per-network based on what the 402
@@ -49,15 +50,23 @@ function maxTotalAtomic() {
 	return v;
 }
 
+// EVM hex addresses compare case-insensitively; Solana base58 is case-sensitive.
+function normalizeAddress(a) {
+	const s = String(a ?? '').trim();
+	return /^0x[0-9a-f]{40}$/i.test(s) ? s.toLowerCase() : s;
+}
+
 function allowedPayTo() {
 	const raw = process.env.MCP_BRIDGE_ALLOWED_PAYTO;
 	if (!raw || !raw.trim()) return null;
-	return new Set(
-		raw
-			.split(',')
-			.map((a) => a.trim().toLowerCase())
-			.filter(Boolean),
-	);
+	return new Set(raw.split(',').map(normalizeAddress).filter(Boolean));
+}
+
+// Batch-settlement channels lock a deposit larger than one call on chain. Off
+// unless MCP_BRIDGE_ENABLE_BATCH=1, because that deposit is real money the
+// session ceiling must also cover.
+function batchEnabled() {
+	return process.env.MCP_BRIDGE_ENABLE_BATCH === '1';
 }
 
 // Cumulative atomic spend across all payments created in this process. Reset
@@ -103,7 +112,7 @@ export function buildSpendingCapHook() {
 
 		// 2. Payee allowlist — reject any payTo not explicitly trusted.
 		if (payToAllow) {
-			const normalized = String(payTo ?? '').toLowerCase();
+			const normalized = normalizeAddress(payTo);
 			if (!normalized || !payToAllow.has(normalized)) {
 				return {
 					abort: true,
@@ -128,12 +137,23 @@ export function buildSpendingCapHook() {
 	};
 }
 
-function buildDepositStrategy() {
+// Size a channel deposit within MCP_BRIDGE_MAX_DEPOSIT_ATOMIC and within what is
+// left of the session ceiling, and count it against that ceiling (on top of the
+// per-call amounts the hook counts: deliberately conservative).
+export function buildDepositStrategy() {
 	const cap = maxDepositAtomic();
-	return ({ depositAmount }) => {
-		const amt = BigInt(depositAmount);
-		if (amt > cap) return cap.toString();
-		return undefined;
+	const totalCap = maxTotalAtomic();
+	return ({ depositAmount, requestAmount, minimumDepositAmount }) => {
+		let amt = BigInt(depositAmount);
+		if (amt > cap) amt = cap;
+		const remaining = totalCap - sessionSpentAtomic;
+		if (amt > remaining) amt = remaining;
+		let floor = BigInt(requestAmount ?? 0);
+		const min = BigInt(minimumDepositAmount ?? 0);
+		if (min > floor) floor = min;
+		if (amt <= 0n || amt < floor) return false; // cannot fund a channel within the caps
+		sessionSpentAtomic += amt;
+		return amt.toString();
 	};
 }
 
@@ -143,19 +163,24 @@ export async function buildBuyerAxios() {
 	if (cachedAxios) return cachedAxios;
 
 	const client = new x402Client();
+	// The SDK's own spend controls stay on (default assets only) with the same
+	// per-call cap, as a second line behind the hook below. Caps are USDC
+	// atomic units (6 decimals).
+	client.setSpendControls({ maxAmountPerPayment: `$${Number(maxPriceAtomic()) / 1e6}` });
 	client.onBeforePaymentCreation(buildSpendingCapHook());
 
 	const evmSigner = getEvmSigner();
 	if (evmSigner) {
-		// Register batch-settlement first so it wins when a server advertises
-		// scheme="batch-settlement". For scheme="exact" the core client picks
-		// ExactEvmScheme — both are registered under the same wildcard.
-		const batchScheme = new BatchSettlementEvmScheme(evmSigner, {
-			storage: new FileClientChannelStorage({ directory: getChannelsDirectory() }),
-			depositPolicy: { depositMultiplier: depositMultiplier() },
-			depositStrategy: buildDepositStrategy(),
-		});
-		client.register('eip155:*', batchScheme);
+		if (batchEnabled()) {
+			// Registered first so it wins when a server advertises
+			// scheme="batch-settlement"; scheme="exact" still picks ExactEvmScheme.
+			const batchScheme = new BatchSettlementEvmScheme(evmSigner, {
+				storage: new FileClientChannelStorage({ directory: getChannelsDirectory() }),
+				depositPolicy: { depositMultiplier: depositMultiplier() },
+				depositStrategy: buildDepositStrategy(),
+			});
+			client.register('eip155:*', batchScheme);
+		}
 		client.register('eip155:*', new ExactEvmScheme(evmSigner));
 	}
 

@@ -15,9 +15,10 @@ export function asTextContent(value) {
 	return result;
 }
 
-export function asErrorContent(message) {
+export function asErrorContent(message, meta) {
 	return {
 		isError: true,
 		content: [{ type: 'text', text: message }],
+		...(meta ? { _meta: meta } : {}),
 	};
 }
