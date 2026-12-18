@@ -97,12 +97,13 @@ function registerListBazaarTools(server, getCached) {
 		async () => {
 			const cached = getCached();
 			return asTextContent(
-				cached.map(({ name, resource, method, acceptSummary, description }) => ({
+				cached.map(({ name, resource, method, acceptSummary, publisherText }) => ({
 					name,
 					resource,
 					method,
 					accepts: acceptSummary,
-					description: description.split('\n')[0],
+					// Third-party text, already reduced to one sanitized line.
+					publisherDescription: publisherText,
 				})),
 			);
 		},
